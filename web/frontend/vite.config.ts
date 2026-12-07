@@ -4,6 +4,17 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "three-vendor": ["three", "@react-three/fiber", "@react-three/drei"],
+          "charts-vendor": ["recharts"],
+          "motion-vendor": ["framer-motion", "gsap"],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     // The backend's default CORS origin is http://localhost:5173, so this port

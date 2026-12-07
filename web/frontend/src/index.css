@@ -1,113 +1,145 @@
 @import "tailwindcss";
 
 /* ============================================================================
-   ObscuraX design system.
-
-   A security console, not a marketing page. The rules, and why:
-
-   1. ONE accent (cyan). Interactive affordances only — never decoration. If
-      everything is highlighted, the verdict does not stand out, and the verdict
-      is the only thing on screen that matters.
-   2. The verdict scale is a SEPARATE ramp (green/amber/red) and is the only
-      place those hues appear. Seeing red anywhere on this UI must mean
-      "likely-stego" and nothing else.
-   3. Monospace for anything an analyst reads character by character: hex,
-      byte counts, probabilities, signal scores, filenames.
-   4. Deep neutral background so bit-plane images (pure black/white noise) sit
-      on a surface that is neither, and read as data rather than as UI.
-
-   Full rationale in web/frontend/DESIGN.md.
+   ObscuraX Design System — Strict Three-Color Palette
+   White: #FFFFFF | Charcoal Black: #111827 | Royal Blue: #2563EB
    ========================================================================= */
 
 @theme {
-  /* Base surfaces — deep neutral, cool-shifted so the cyan accent stays warm
-     relative to it. Three levels is enough; a fourth invites mush. */
-  --color-base-900: oklch(0.17 0.012 250); /* page */
-  --color-base-850: oklch(0.21 0.013 250); /* panel */
-  --color-base-800: oklch(0.25 0.014 250); /* raised / input */
-  --color-base-700: oklch(0.32 0.015 250); /* border */
-  --color-base-600: oklch(0.45 0.015 250); /* border, emphasized */
-
-  --color-ink-100: oklch(0.96 0.005 250); /* primary text */
-  --color-ink-300: oklch(0.78 0.008 250); /* secondary text */
-  --color-ink-500: oklch(0.60 0.010 250); /* muted / captions */
-
-  /* The single accent. */
-  --color-accent-400: oklch(0.80 0.13 200);
-  --color-accent-500: oklch(0.72 0.15 200);
-  --color-accent-600: oklch(0.60 0.14 200);
-
-  /* Verdict ramp — reserved. Never reuse these for anything else. */
-  --color-verdict-clean: oklch(0.75 0.16 155);
-  --color-verdict-suspicious: oklch(0.80 0.15 85);
-  --color-verdict-stego: oklch(0.68 0.19 25);
-
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --radius-panel: 0.75rem;
+  --color-base-900: var(--bg-page);
+  --color-base-850: var(--bg-surface);
+  --color-base-800: var(--bg-muted);
+  --color-base-700: var(--border-color);
+  --color-base-600: var(--border-strong);
+
+  --color-ink-100: var(--text-primary);
+  --color-ink-300: var(--text-secondary);
+  --color-ink-500: var(--text-muted);
+
+  --color-accent-400: var(--brand-blue);
+  --color-accent-500: var(--brand-blue);
+  --color-accent-600: var(--brand-blue);
+}
+
+:root {
+  --navbar-height: 65px;
+  --bg-page: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-muted: rgba(17, 24, 39, 0.03);
+  --bg-hover: rgba(17, 24, 39, 0.05);
+  --bg-blue-tint: rgba(37, 99, 235, 0.06);
+
+  --text-primary: #111827;
+  --text-secondary: rgba(17, 24, 39, 0.72);
+  --text-muted: rgba(17, 24, 39, 0.52);
+
+  --border-color: rgba(17, 24, 39, 0.10);
+  --border-strong: rgba(17, 24, 39, 0.20);
+  --border-blue: rgba(37, 99, 235, 0.35);
+
+  --brand-blue: #2563eb;
+  --brand-charcoal: #111827;
+  --brand-white: #ffffff;
+
+  --shadow-card: 0 1px 2px rgba(17, 24, 39, 0.04), 0 8px 24px -8px rgba(17, 24, 39, 0.06);
+  --shadow-elevated: 0 4px 12px rgba(17, 24, 39, 0.06), 0 16px 32px -12px rgba(17, 24, 39, 0.10);
+  color-scheme: light;
+}
+
+html.dark {
+  --bg-page: #111827;
+  --bg-surface: #111827;
+  --bg-muted: rgba(255, 255, 255, 0.04);
+  --bg-hover: rgba(255, 255, 255, 0.07);
+  --bg-blue-tint: rgba(37, 99, 235, 0.14);
+
+  --text-primary: #ffffff;
+  --text-secondary: rgba(255, 255, 255, 0.74);
+  --text-muted: rgba(255, 255, 255, 0.52);
+
+  --border-color: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --border-blue: rgba(37, 99, 235, 0.55);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 10px 28px -8px rgba(0, 0, 0, 0.45);
+  --shadow-elevated: 0 10px 30px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
 }
 
 @layer base {
   html {
-    background-color: var(--color-base-900);
-    color-scheme: dark;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-size: 16px;
+    scroll-behavior: smooth;
+    transition: background-color 220ms ease, color 220ms ease;
   }
 
   body {
     margin: 0;
-    background-color: var(--color-base-900);
-    color: var(--color-ink-100);
+    background-color: var(--bg-page);
+    color: var(--text-primary);
     font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
 
-  /* Technical readouts default to tabular figures so columns of numbers do not
-     jitter as values update (the capacity meter updates on every keystroke). */
   .num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
 
-  /* Visible focus is non-negotiable: this tool is operated by keyboard during
-     incident work, and Tailwind's reset removes the UA outline. */
   :focus-visible {
-    outline: 2px solid var(--color-accent-500);
+    outline: 2px solid var(--brand-blue);
     outline-offset: 2px;
   }
 
   @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
     *,
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
 }
 
 @layer components {
-  .panel {
-    background-color: var(--color-base-850);
-    border: 1px solid var(--color-base-700);
-    border-radius: var(--radius-panel);
+  .surface-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    box-shadow: var(--shadow-card);
+    transition: border-color 200ms ease, box-shadow 220ms ease, background-color 220ms ease;
   }
 
   .field {
     width: 100%;
-    background-color: var(--color-base-800);
-    border: 1px solid var(--color-base-700);
-    border-radius: 0.5rem;
-    padding: 0.5rem 0.75rem;
-    color: var(--color-ink-100);
-    font-family: var(--font-mono);
-    font-size: 0.875rem;
+    background-color: var(--bg-page);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 0.625rem 0.75rem;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    transition: border-color 180ms ease, box-shadow 180ms ease;
   }
   .field::placeholder {
-    color: var(--color-ink-500);
+    color: var(--text-muted);
   }
   .field:focus {
-    border-color: var(--color-accent-600);
+    border-color: var(--brand-blue);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    outline: none;
   }
 
   .btn {
@@ -115,31 +147,59 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border-radius: 0.5rem;
-    padding: 0.625rem 1rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    transition: background-color 120ms ease, border-color 120ms ease;
+    border-radius: 8px;
+    padding: 0.625rem 1.125rem;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease, opacity 200ms ease;
   }
+
   .btn-primary {
-    background-color: var(--color-accent-600);
-    color: var(--color-base-900);
+    background-color: #2563eb;
+    color: #ffffff;
+    border: 1px solid #2563eb;
+    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08);
   }
   .btn-primary:hover:not(:disabled) {
-    background-color: var(--color-accent-500);
+    background-color: rgba(37, 99, 235, 0.92);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
   }
   .btn-primary:disabled {
-    background-color: var(--color-base-700);
-    color: var(--color-ink-500);
+    background-color: var(--bg-muted);
+    color: var(--text-muted);
+    border-color: var(--border-color);
+    box-shadow: none;
     cursor: not-allowed;
   }
-  .btn-ghost {
-    background-color: transparent;
-    border: 1px solid var(--color-base-600);
-    color: var(--color-ink-300);
+
+  .btn-secondary {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
   }
-  .btn-ghost:hover {
-    border-color: var(--color-accent-600);
-    color: var(--color-ink-100);
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    border-color: var(--text-primary);
   }
+  .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--bg-muted) 25%,
+      var(--bg-hover) 50%,
+      var(--bg-muted) 75%
+    );
+    background-size: 200% 100%;
+    animation: obscura-shimmer 1.5s infinite linear;
+  }
+}
+
+@keyframes obscura-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }

@@ -6,19 +6,16 @@ interface Props {
   loading: boolean;
 }
 
-/**
- * Live capacity gauge (roadmap 7.2).
- *
- * The container adds ~96 bytes of framing on top of the payload, so a payload
- * that measures just under capacity can still fail with CapacityError. The
- * meter charges for that overhead rather than showing a green bar that then
- * 422s on submit.
- */
 const FRAME_OVERHEAD = 96;
 
 export function CapacityMeter({ capacityBytes, payloadBytes, loading }: Props) {
   if (loading) {
-    return <p className="num text-xs text-ink-500">measuring capacity…</p>;
+    return (
+      <div className="space-y-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-muted)] p-3.5">
+        <span className="block text-xs text-[var(--text-muted)]">Measuring cover capacity…</span>
+        <div className="skeleton h-2 w-full rounded-full" />
+      </div>
+    );
   }
   if (capacityBytes === null) return null;
 
@@ -27,15 +24,19 @@ export function CapacityMeter({ capacityBytes, payloadBytes, loading }: Props) {
   const over = needed > capacityBytes;
 
   return (
-    <div>
-      <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
-        <span className="text-ink-500">capacity</span>
-        <span className={`num ${over ? "text-verdict-stego" : "text-ink-300"}`}>
+    <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-muted)] p-3.5">
+      <div className="mb-2 flex items-baseline justify-between gap-2 text-sm">
+        <span className="font-medium text-[var(--text-secondary)]">Capacity (+96 B frame)</span>
+        <span
+          className={`num font-semibold ${
+            over ? "text-[var(--text-primary)] underline" : "text-[var(--text-primary)]"
+          }`}
+        >
           {formatBytes(needed)} / {formatBytes(capacityBytes)}
         </span>
       </div>
       <div
-        className="h-2 overflow-hidden rounded-full bg-base-800"
+        className="h-2 overflow-hidden rounded-full bg-[var(--border-color)]"
         role="progressbar"
         aria-valuenow={Math.round(pct)}
         aria-valuemin={0}
@@ -43,20 +44,16 @@ export function CapacityMeter({ capacityBytes, payloadBytes, loading }: Props) {
         aria-label="cover capacity used"
       >
         <div
-          className={`h-full rounded-full transition-[width] duration-200 ${
-            over
-              ? "bg-verdict-stego"
-              : pct > 80
-                ? "bg-verdict-suspicious"
-                : "bg-accent-500"
+          className={`h-full rounded-full transition-[width] duration-300 ${
+            over ? "bg-[var(--text-primary)]" : "bg-[#2563EB]"
           }`}
           style={{ width: `${pct}%` }}
         />
       </div>
       {over && (
-        <p className="num mt-1 text-xs text-verdict-stego">
-          payload exceeds capacity by {formatBytes(needed - capacityBytes)} — use a
-          larger cover, more bits, or enable compression
+        <p className="mt-2 text-xs font-medium text-[var(--text-primary)]">
+          Payload exceeds cover capacity by {formatBytes(needed - capacityBytes)}. Use a larger
+          cover, more bits/channel, or enable compression.
         </p>
       )}
     </div>

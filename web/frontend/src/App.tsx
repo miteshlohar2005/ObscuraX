@@ -1,96 +1,191 @@
-import { useEffect, useState } from "react";
+import { MotionConfig, motion } from "framer-motion";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./api";
-import { ObscuraXLogo } from "./components/ObscuraXLogo";
+import { DocsModal } from "./components/DocsModal";
+import { Footer } from "./components/Footer";
+import { HeroSection } from "./components/HeroSection";
+import { Navbar } from "./components/Navbar";
+import type { WorkspaceTab } from "./components/Navbar";
+import { SettingsModal } from "./components/SettingsModal";
+import { ToastProvider } from "./components/ui/ToastProvider";
+import { AppProvider } from "./context/AppContext";
 import { DetectView } from "./views/DetectView";
 import { HideView } from "./views/HideView";
 import { RevealView } from "./views/RevealView";
 
-type Tab = "hide" | "reveal" | "detect";
+const TAB_META: Record<WorkspaceTab, { title: string; blurb: string }> = {
+  hide: {
+    title: "Hide Workspace",
+    blurb: "Encrypt and embed an arbitrary payload into a lossless PNG or BMP cover image.",
+  },
+  reveal: {
+    title: "Reveal Workspace",
+    blurb: "Separate carrier layers, verify container integrity, and recover your hidden payload.",
+  },
+  detect: {
+    title: "Detect Workspace",
+    blurb: "Run calibrated statistical and structural steganalysis with bit-plane and channel forensics.",
+  },
+};
 
-const TABS: { id: Tab; label: string; blurb: string }[] = [
-  { id: "hide", label: "Hide", blurb: "Encrypt and embed a payload into a lossless cover image." },
-  { id: "reveal", label: "Reveal", blurb: "Extract and decrypt a hidden payload from a stego image." },
-  { id: "detect", label: "Detect", blurb: "Run calibrated steganalysis to detect hidden data." },
-];
-
-export default function App() {
-  const [tab, setTab] = useState<Tab>("detect");
+function ObscuraXShell() {
+  const [tab, setTab] = useState<WorkspaceTab>("detect");
   const [health, setHealth] = useState<api.Health | null>(null);
   const [offline, setOffline] = useState(false);
 
+  const [docsOpen, setDocsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [detectPrefill, setDetectPrefill] = useState<File | null>(null);
+
+  const workspaceRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    api.health().then(setHealth).catch(() => setOffline(true));
+    let alive = true;
+    api
+      .health()
+      .then((h) => alive && setHealth(h))
+      .catch(() => alive && setOffline(true));
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  const active = TABS.find((t) => t.id === tab)!;
+  const scrollToWorkspace = useCallback(() => {
+    workspaceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const handleTabChange = useCallback((nextTab: WorkspaceTab) => {
+    setTab(nextTab);
+    const el = workspaceRef.current;
+    if (el && window.scrollY < el.offsetTop - 160) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
+
+  const handleAnalyzeInDetect = useCallback((stegoFile: File) => {
+    setDetectPrefill(stegoFile);
+    setTab("detect");
+    workspaceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const consumeDetectPrefill = useCallback(() => {
+    setDetectPrefill(null);
+  }, []);
+
+  const activeMeta = TAB_META[tab];
 
   return (
-    <div className="mx-auto min-h-dvh max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
-      <header className="mb-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <ObscuraXLogo />
-          <span className="num rounded-md border border-base-700 bg-base-850 px-2.5 py-1 text-xs text-ink-300">
-            {offline ? (
-              <span className="text-verdict-stego">API unreachable</span>
-            ) : health ? (
-              `v${health.version} · ${health.codecs.length} codecs · max ${api.formatBytes(health.max_upload_bytes)}`
-            ) : (
-              "connecting…"
-            )}
-          </span>
-        </div>
-        <p className="mt-3 text-sm text-ink-300">{active.blurb}</p>
-      </header>
+    <div id="top" className="min-h-dvh bg-[var(--bg-page)] text-[var(--text-primary)]">
+      <Navbar
+        tab={tab}
+        onTabChange={handleTabChange}
+        health={health}
+        offline={offline}
+        onOpenDocs={() => setDocsOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
-      {offline && (
-        <p role="alert" className="panel mb-6 border-verdict-stego/40 bg-verdict-stego/10 p-3 text-sm text-verdict-stego">
-          Cannot reach the ObscuraX API. Start it with{" "}
-          <code className="num">uvicorn web.backend.app:app --reload</code>.
-        </p>
-      )}
+      <HeroSection
+        onLaunchWorkspace={scrollToWorkspace}
+        onExploreTech={() => setDocsOpen(true)}
+      />
 
-      {/* Tablist: roving arrow-key navigation, as the ARIA pattern requires. */}
-      <div role="tablist" aria-label="ObscuraX workflows" className="mb-6 flex gap-1 border-b border-base-700">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`panel-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => setTab(t.id)}
-            onKeyDown={(e) => {
-              const i = TABS.findIndex((x) => x.id === tab);
-              if (e.key === "ArrowRight") setTab(TABS[(i + 1) % TABS.length]!.id);
-              if (e.key === "ArrowLeft") setTab(TABS[(i - 1 + TABS.length) % TABS.length]!.id);
-            }}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-              tab === t.id
-                ? "border-accent-500 text-ink-100"
-                : "border-transparent text-ink-500 hover:text-ink-300"
-            }`}
+      <div
+        ref={workspaceRef}
+        id="workspace"
+        className="mx-auto w-[92%] max-w-[1400px] scroll-mt-[65px] pt-12 pb-8"
+      >
+        {offline && (
+          <p
+            role="alert"
+            className="surface-card mb-6 border-[var(--text-primary)] bg-[var(--bg-muted)] p-4 text-sm font-medium text-[var(--text-primary)]"
           >
-            {t.label}
-          </button>
-        ))}
+            Cannot reach the ObscuraX API. Start the backend with{" "}
+            <code className="num font-semibold text-[#2563EB]">
+              uvicorn web.backend.app:app --reload
+            </code>
+            .
+          </p>
+        )}
+
+        <section aria-label="ObscuraX active workspace">
+          <div className="mb-6 flex flex-wrap items-baseline justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                {activeMeta.title}
+              </h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">{activeMeta.blurb}</p>
+            </div>
+            <span className="num text-xs text-[var(--text-muted)]">
+              {health
+                ? `max ${api.formatBytes(health.max_upload_bytes)} · lossless PNG / BMP`
+                : "lossless PNG / BMP"}
+            </span>
+          </div>
+
+          <main>
+            <motion.div
+              key={`panel-hide-${tab === "hide"}`}
+              initial={tab === "hide" ? { opacity: 0, y: 8 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, ease: "easeOut" }}
+              role="tabpanel"
+              id="panel-hide"
+              aria-labelledby="tab-hide"
+              className={tab === "hide" ? "block" : "hidden"}
+            >
+              <HideView isActive={tab === "hide"} onAnalyzeInDetect={handleAnalyzeInDetect} />
+            </motion.div>
+
+            <motion.div
+              key={`panel-reveal-${tab === "reveal"}`}
+              initial={tab === "reveal" ? { opacity: 0, y: 8 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, ease: "easeOut" }}
+              role="tabpanel"
+              id="panel-reveal"
+              aria-labelledby="tab-reveal"
+              className={tab === "reveal" ? "block" : "hidden"}
+            >
+              <RevealView isActive={tab === "reveal"} />
+            </motion.div>
+
+            <motion.div
+              key={`panel-detect-${tab === "detect"}`}
+              initial={tab === "detect" ? { opacity: 0, y: 8 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, ease: "easeOut" }}
+              role="tabpanel"
+              id="panel-detect"
+              aria-labelledby="tab-detect"
+              className={tab === "detect" ? "block" : "hidden"}
+            >
+              <DetectView
+                isActive={tab === "detect"}
+                incomingFile={detectPrefill}
+                onConsumeIncoming={consumeDetectPrefill}
+              />
+            </motion.div>
+          </main>
+        </section>
       </div>
 
-      <main role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === "hide" && <HideView />}
-        {tab === "reveal" && <RevealView />}
-        {tab === "detect" && <DetectView />}
-      </main>
+      <Footer health={health} onOpenDocs={() => setDocsOpen(true)} />
 
-      <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-base-700 pt-4 text-xs text-ink-500">
-        <span>
-          <strong className="font-medium text-ink-300">ObscuraX</strong> · Hide. Encrypt. Detect.
-        </span>
-        <span>
-          Authorized use only. Files are processed in memory and never persisted;
-          passphrases transit the request body, so run behind TLS.
-        </span>
-      </footer>
+      <DocsModal open={docsOpen} onClose={() => setDocsOpen(false)} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <MotionConfig reducedMotion="user">
+        <ToastProvider>
+          <ObscuraXShell />
+        </ToastProvider>
+      </MotionConfig>
+    </AppProvider>
   );
 }

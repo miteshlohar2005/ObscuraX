@@ -1,76 +1,101 @@
+import { AlertTriangle, ShieldAlert, ShieldCheck } from "lucide-react";
 import { formatProb } from "../api";
 import type { Detection, Signal, Verdict } from "../api";
 
-/**
- * Verdict + per-signal breakdown.
- *
- * Shows the evidence, not just the label. An analyst who cannot see *which*
- * detector fired cannot judge whether to trust the verdict, and a bare
- * "likely-stego" is not actionable in a report.
- */
-
-const STYLE: Record<Verdict, { text: string; bg: string; label: string }> = {
+const VERDICT_META: Record<
+  Verdict,
+  { container: string; badge: string; label: string; Icon: typeof ShieldCheck }
+> = {
   clean: {
-    text: "text-verdict-clean",
-    bg: "bg-verdict-clean/10 border-verdict-clean/40",
-    label: "Clean",
+    container: "border-[var(--border-color)] bg-[var(--bg-muted)]",
+    badge: "bg-[#2563EB]/10 text-[#2563EB] border-[#2563EB]/25",
+    label: "Clean (No Evidence Found)",
+    Icon: ShieldCheck,
   },
   suspicious: {
-    text: "text-verdict-suspicious",
-    bg: "bg-verdict-suspicious/10 border-verdict-suspicious/40",
-    label: "Suspicious",
+    container: "border-[#2563EB]/40 bg-[var(--bg-blue-tint)]",
+    badge: "bg-[#2563EB] text-white border-[#2563EB]",
+    label: "Suspicious Anomaly",
+    Icon: AlertTriangle,
   },
   "likely-stego": {
-    text: "text-verdict-stego",
-    bg: "bg-verdict-stego/10 border-verdict-stego/40",
-    label: "Likely stego",
+    container: "border-[var(--text-primary)] bg-[var(--bg-muted)]",
+    badge: "bg-[#111827] text-white border-[#111827]",
+    label: "Likely Stego",
+    Icon: ShieldAlert,
   },
 };
 
 function SignalRow({ s }: { s: Signal }) {
   const pct = Math.round(Math.max(0, Math.min(1, s.score)) * 100);
   return (
-    <li className="border-t border-base-700 py-2.5 first:border-t-0">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="num text-sm text-ink-100">{s.name}</span>
-        <span className="num text-xs text-ink-300">{s.score.toFixed(3)}</span>
+    <li className="border-t border-[var(--border-color)] py-4 first:border-t-0 first:pt-2 last:pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="num text-sm font-semibold text-[var(--text-primary)]">{s.name}</span>
+        <div className="num flex items-center gap-2.5 text-xs">
+          {s.log_lr !== null && (
+            <span
+              className={`rounded-md border px-2 py-0.5 ${
+                s.log_lr > 0.5
+                  ? "border-[#2563EB] bg-[var(--bg-blue-tint)] font-semibold text-[#2563EB]"
+                  : "border-[var(--border-color)] text-[var(--text-muted)]"
+              }`}
+            >
+              log-LR {s.log_lr >= 0 ? `+${s.log_lr.toFixed(2)}` : s.log_lr.toFixed(2)}
+            </span>
+          )}
+          <span className="font-semibold text-[var(--text-primary)]">{s.score.toFixed(3)}</span>
+        </div>
       </div>
-      <div className="my-1.5 h-1 overflow-hidden rounded-full bg-base-800">
+
+      <div className="my-2.5 h-1.5 overflow-hidden rounded-full bg-[var(--border-color)]">
         <div
-          className="h-full rounded-full bg-accent-500"
+          className="h-full rounded-full bg-[#2563EB] transition-[width] duration-300"
           style={{ width: `${pct}%` }}
         />
       </div>
-      <p className="text-xs leading-relaxed text-ink-500">{s.detail}</p>
+
+      <p className="text-sm leading-relaxed text-[var(--text-secondary)]">{s.detail}</p>
     </li>
   );
 }
 
 export function VerdictPanel({ d }: { d: Detection }) {
-  const st = STYLE[d.verdict];
+  const meta = VERDICT_META[d.verdict];
+  const Icon = meta.Icon;
+
   return (
-    <div className="space-y-4">
-      <div className={`rounded-lg border p-4 ${st.bg}`}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className={`text-lg font-semibold ${st.text}`}>{st.label}</span>
-          <span className="num text-sm text-ink-300">
+    <div className="space-y-6">
+      <div className={`rounded-xl border p-5 ${meta.container}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-semibold ${meta.badge}`}>
+              <Icon className="h-4 w-4" />
+              {meta.label}
+            </span>
+          </div>
+          <span className="num text-sm font-semibold text-[var(--text-primary)]">
             P(stego) = {formatProb(d.probability)}
           </span>
         </div>
-        <p className="num mt-1.5 text-xs text-ink-500">
-          prior {formatProb(d.prior)} · flags at {formatProb(d.flag_threshold)}
+
+        <p className="num mt-3 text-xs text-[var(--text-secondary)]">
+          prior {formatProb(d.prior)} · flag threshold {formatProb(d.flag_threshold)} · MITRE ATT&amp;CK T1027.003
         </p>
+
         {!d.calibrated && (
-          <p className="mt-2 text-xs text-verdict-suspicious">
-            Not fully calibrated — at least one signal fell back to a heuristic
-            weight, so treat this probability as indicative, not measured.
+          <p className="mt-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] p-3 text-sm text-[var(--text-primary)]">
+            Not fully calibrated — at least one signal fell back to a conservative heuristic
+            weight; treat probability as indicative rather than empirically measured.
           </p>
         )}
       </div>
 
       <div>
-        <h3 className="mb-1 text-sm font-medium text-ink-300">Signals</h3>
-        <ul className="panel px-3 py-1">
+        <h3 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">
+          Detector Signals ({d.signals.length})
+        </h3>
+        <ul className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-5 py-2">
           {d.signals.map((s) => (
             <SignalRow key={s.name} s={s} />
           ))}
@@ -82,16 +107,20 @@ export function VerdictPanel({ d }: { d: Detection }) {
 
 export function BitPlane({ b64 }: { b64: string }) {
   return (
-    <figure>
-      <figcaption className="mb-1.5 text-xs text-ink-500">
-        LSB bit-plane — a clean photo looks like static; structure, banding, or a
-        sharp noise boundary means data
+    <figure className="space-y-2.5">
+      <figcaption className="text-sm font-medium text-[var(--text-primary)]">
+        LSB Bit-Plane{" "}
+        <span className="font-normal text-[var(--text-secondary)]">
+          — clean photos resemble uniform static; structure or banding indicates embedded data
+        </span>
       </figcaption>
-      <img
-        src={`data:image/png;base64,${b64}`}
-        alt="Least-significant bit plane of the analyzed image"
-        className="w-full rounded-lg border border-base-700 bg-base-800 [image-rendering:pixelated]"
-      />
+      <div className="overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-muted)] p-2">
+        <img
+          src={`data:image/png;base64,${b64}`}
+          alt="Least-significant bit plane of the analyzed image"
+          className="w-full rounded [image-rendering:pixelated]"
+        />
+      </div>
     </figure>
   );
 }

@@ -1,77 +1,45 @@
 import { useEffect, useState } from "react";
-
-/**
- * Value-pair histogram, computed in the browser from the uploaded image.
- *
- * Client-side on purpose: the file is already in the page, so computing here
- * costs no upload, no API surface, and no round-trip. The backend's /api/detect
- * returns a verdict, not pixel data.
- *
- * What it shows, and why this particular histogram: LSB embedding does not
- * change *which* pair of values a sample belongs to (2i, 2i+1) — only which
- * member of the pair it is. So embedding drives the two bars of every pair
- * toward equal height while leaving the pair's total untouched. That flattening
- * IS the chi-square signature, made visible. A clean photo shows jagged,
- * unequal pairs; a filled cover shows pairs levelling off.
- */
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { useAppContext } from "../context/AppContext";
+import { computeImageForensics } from "../utils/imageMetrics";
+import type { ForensicsChartsData } from "../utils/imageMetrics";
 
 interface Props {
   file: File;
 }
 
-interface Bins {
-  counts: Uint32Array; // 256 luminance bins
-  pairDelta: number[]; // 128 normalized |even - odd| per pair, 0..1
-}
-
-async function computeBins(file: File): Promise<Bins | null> {
-  const bitmap = await createImageBitmap(file).catch(() => null);
-  if (!bitmap) return null;
-
-  // Downscale large images: 512px on the long edge keeps the histogram shape
-  // while bounding the work on a 16 MB upload.
-  const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
-  const w = Math.max(1, Math.round(bitmap.width * scale));
-  const h = Math.max(1, Math.round(bitmap.height * scale));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return null;
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close();
-
-  const { data } = ctx.getImageData(0, 0, w, h);
-  const counts = new Uint32Array(256);
-  for (let i = 0; i < data.length; i += 4) {
-    // Rec. 601 luma, integer-rounded.
-    const y = (data[i]! * 299 + data[i + 1]! * 587 + data[i + 2]! * 114) / 1000;
-    counts[Math.min(255, Math.round(y))]!++;
-  }
-
-  const pairDelta: number[] = [];
-  for (let p = 0; p < 128; p++) {
-    const a = counts[2 * p]!;
-    const b = counts[2 * p + 1]!;
-    const total = a + b;
-    // 0 = perfectly equalized (the embedding signature), 1 = maximally skewed.
-    pairDelta.push(total === 0 ? 0 : Math.abs(a - b) / total);
-  }
-  return { counts, pairDelta };
-}
+type ChannelTab = "rgb" | "red" | "green" | "blue";
 
 export function Histogram({ file }: Props) {
-  const [bins, setBins] = useState<Bins | null>(null);
+  const { theme } = useAppContext();
+  const [data, setData] = useState<ForensicsChartsData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [channelTab, setChannelTab] = useState<ChannelTab>("rgb");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const objUrl = URL.createObjectURL(file);
+    setPreviewUrl(objUrl);
+    return () => URL.revokeObjectURL(objUrl);
+  }, [file]);
 
   useEffect(() => {
     let alive = true;
-    setBins(null);
+    setData(null);
     setFailed(false);
-    computeBins(file).then((b) => {
+    computeImageForensics(file).then((res) => {
       if (!alive) return;
-      if (b) setBins(b);
+      if (res) setData(res);
       else setFailed(true);
     });
     return () => {
@@ -80,80 +48,196 @@ export function Histogram({ file }: Props) {
   }, [file]);
 
   if (failed) {
-    return <p className="text-xs text-ink-500">histogram unavailable for this file</p>;
+    return (
+      <p className="text-sm text-[var(--text-secondary)]">
+        Pixel forensics charts unavailable for this file.
+      </p>
+    );
   }
-  if (!bins) return <p className="num text-xs text-ink-500">computing histogram…</p>;
+  if (!data) {
+    return (
+      <div className="space-y-4">
+        <div className="skeleton h-36 w-full rounded-lg" />
+        <div className="skeleton h-32 w-full rounded-lg" />
+      </div>
+    );
+  }
 
-  const max = Math.max(...bins.counts);
-  const W = 512;
-  const H = 120;
+  const inkStroke = theme === "light" ? "#111827" : "#FFFFFF";
+  const gridStroke = theme === "light" ? "rgba(17,24,39,0.08)" : "rgba(255,255,255,0.10)";
+  const tickFill = theme === "light" ? "rgba(17,24,39,0.55)" : "rgba(255,255,255,0.55)";
 
-  // Mean pair imbalance. Natural images sit high; embedding pushes it toward 0.
-  const meanDelta = bins.pairDelta.reduce((a, b) => a + b, 0) / bins.pairDelta.length;
+  const tooltipStyle = {
+    backgroundColor: theme === "light" ? "#FFFFFF" : "#111827",
+    border: `1px solid ${theme === "light" ? "rgba(17,24,39,0.14)" : "rgba(255,255,255,0.18)"}`,
+    borderRadius: "8px",
+    fontSize: "12px",
+    color: inkStroke,
+  };
+
+  const activeChannelImg =
+    channelTab === "red"
+      ? data.channels.redUrl
+      : channelTab === "green"
+        ? data.channels.greenUrl
+        : channelTab === "blue"
+          ? data.channels.blueUrl
+          : previewUrl;
 
   return (
-    <div className="space-y-4">
-      <figure>
-        <figcaption className="mb-1.5 text-xs text-ink-500">
-          Luminance histogram
-        </figcaption>
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className="h-24 w-full"
-          role="img"
-          aria-label="Luminance histogram of the uploaded image"
-          preserveAspectRatio="none"
-        >
-          {Array.from(bins.counts).map((c, i) =>
-            c === 0 ? null : (
-              <rect
-                key={i}
-                x={(i / 256) * W}
-                y={H - (c / max) * H}
-                width={W / 256}
-                height={(c / max) * H}
-                fill="var(--color-accent-500)"
-                opacity={0.85}
-              />
-            ),
-          )}
-        </svg>
-      </figure>
-
-      <figure>
-        <figcaption className="mb-1.5 text-xs text-ink-500">
-          Value-pair imbalance — LSB embedding flattens these toward zero
-        </figcaption>
-        <svg
-          viewBox={`0 0 ${W} 60`}
-          className="h-16 w-full"
-          role="img"
-          aria-label="Per-pair histogram imbalance"
-          preserveAspectRatio="none"
-        >
-          {bins.pairDelta.map((d, i) => (
-            <rect
-              key={i}
-              x={(i / 128) * W}
-              y={60 - d * 60}
-              width={W / 128}
-              height={d * 60}
-              fill={
-                meanDelta < 0.15
-                  ? "var(--color-verdict-stego)"
-                  : "var(--color-verdict-clean)"
-              }
-              opacity={0.8}
+    <div className="space-y-6">
+      {/* Channel Decomposition Preview */}
+      <div>
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-medium text-[var(--text-primary)]">
+            Channel Decomposition{" "}
+            <span className="num text-xs font-normal text-[var(--text-muted)]">
+              ({data.width}×{data.height}px)
+            </span>
+          </span>
+          <div className="flex gap-1 rounded-lg border border-[var(--border-color)] bg-[var(--bg-muted)] p-1">
+            {(
+              [
+                { id: "rgb", label: "Composite" },
+                { id: "red", label: "R" },
+                { id: "green", label: "G" },
+                { id: "blue", label: "B" },
+              ] as const
+            ).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setChannelTab(c.id)}
+                className={`num rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  channelTab === c.id
+                    ? "bg-[#2563EB] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {activeChannelImg && (
+          <div className="overflow-hidden rounded-lg border border-[var(--border-color)] bg-[var(--bg-muted)] p-2">
+            <img
+              src={activeChannelImg}
+              alt={`${channelTab.toUpperCase()} channel view`}
+              className="max-h-60 w-full rounded object-contain"
             />
-          ))}
-        </svg>
-        <p className="num mt-1 text-xs text-ink-500">
-          mean imbalance {meanDelta.toFixed(3)}{" "}
-          {meanDelta < 0.15
-            ? "— pairs are unusually level, consistent with LSB embedding"
-            : "— pairs are uneven, as a natural image should be"}
+          </div>
+        )}
+      </div>
+
+      {/* Luminance Distribution */}
+      <div>
+        <p className="mb-2 text-sm font-medium text-[var(--text-primary)]">
+          Luminance Distribution (Rec. 601)
         </p>
-      </figure>
+        <div className="h-40 w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] p-3">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={data.luminanceBins}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+              <XAxis dataKey="bin" tick={{ fontSize: 11, fill: tickFill }} />
+              <YAxis hide />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Area
+                type="monotone"
+                dataKey="count"
+                name="Pixels"
+                stroke="#2563EB"
+                fill="#2563EB"
+                fillOpacity={0.14}
+                strokeWidth={2}
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Value-Pair Imbalance */}
+      <div>
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-sm font-medium text-[var(--text-primary)]">
+            Value-Pair Imbalance (|Even − Odd| per Pair)
+          </p>
+          <span
+            className={`num text-xs font-semibold ${
+              data.meanPairImbalance < 0.15 ? "text-[var(--text-primary)]" : "text-[#2563EB]"
+            }`}
+          >
+            mean {data.meanPairImbalance.toFixed(3)}{" "}
+            {data.meanPairImbalance < 0.15 ? "(flattened — PoV signature)" : "(natural variance)"}
+          </span>
+        </div>
+        <div className="h-36 w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] p-3">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data.pairImbalanceBins}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+              <XAxis dataKey="pair" tick={{ fontSize: 11, fill: tickFill }} />
+              <YAxis domain={[0, 1]} hide />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Bar
+                dataKey="delta"
+                name="Imbalance"
+                fill={data.meanPairImbalance < 0.15 ? inkStroke : "#2563EB"}
+                isAnimationActive={false}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* RGB Channel Distribution */}
+      <div>
+        <p className="mb-2 text-sm font-medium text-[var(--text-primary)]">
+          Channel Intensity Profile (R / G / B)
+        </p>
+        <div className="h-40 w-full rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] p-3">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={data.rgbHistogram}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+              <XAxis dataKey="bucket" tick={{ fontSize: 11, fill: tickFill }} />
+              <YAxis hide />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Area
+                type="monotone"
+                dataKey="r"
+                name="Red Channel"
+                stroke="#2563EB"
+                fill="#2563EB"
+                fillOpacity={0.12}
+                strokeWidth={1.75}
+                isAnimationActive={false}
+              />
+              <Area
+                type="monotone"
+                dataKey="g"
+                name="Green Channel"
+                stroke={inkStroke}
+                fill={inkStroke}
+                fillOpacity={0.08}
+                strokeWidth={1.5}
+                strokeDasharray="4 2"
+                isAnimationActive={false}
+              />
+              <Area
+                type="monotone"
+                dataKey="b"
+                name="Blue Channel"
+                stroke="#2563EB"
+                strokeOpacity={0.45}
+                fill="none"
+                strokeWidth={1.5}
+                strokeDasharray="2 2"
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
     </div>
   );
 }
